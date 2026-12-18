@@ -193,8 +193,9 @@ jobs:
           fi
           head -c 120 app/google-services.json; echo
 
-      # 只产出 arm64-v8a：把 splits.abi 的 include 收窄并关掉 universal 包，
-      # 只影响本次 CI 构建（APK 拆包配置），不改仓库源码，Play AAB 的 ndk abiFilters 也不受影响
+      # 只产出 arm64-v8a：同时收窄 ndk.abiFilters 与 splits.abi.include，并关掉 universal 包。
+      # AGP 9.x 要求 ndk.abiFilters 必须是 splits.abi.include 的子集，否则报
+      # "Conflicting configuration : 'arm64-v8a,x86_64' in ndk abiFilters cannot be present when splits abi filters are set"
       - name: Restrict ABI to arm64-v8a
         run: |
           set -euo pipefail
@@ -204,15 +205,22 @@ jobs:
           path = Path("app/build.gradle.kts")
           text = path.read_text(encoding="utf-8")
           patched = (
-              text.replace('include("arm64-v8a", "x86_64")', 'include("arm64-v8a")')
+              text.replace('abiFilters += listOf("arm64-v8a", "x86_64")', 'abiFilters += listOf("arm64-v8a")')
+                  .replace('include("arm64-v8a", "x86_64")', 'include("arm64-v8a")')
                   .replace("isUniversalApk = true", "isUniversalApk = false")
           )
+          if 'abiFilters += listOf("arm64-v8a")' not in patched:
+              raise SystemExit("未能收窄 ndk.abiFilters，请检查 app/build.gradle.kts 的 defaultConfig.ndk")
           if 'include("arm64-v8a")' not in patched or "isUniversalApk = false" not in patched:
-              raise SystemExit("未能收窄 splits.abi 配置，请检查 app/build.gradle.kts 的 splits 段是否被改动")
-          if 'include("arm64-v8a", "x86_64")' in patched:
-              raise SystemExit("splits.abi 仍然包含 x86_64")
+              raise SystemExit("未能收窄 splits.abi 配置，请检查 app/build.gradle.kts 的 splits 段")
+          leftover = [
+              line for line in patched.splitlines()
+              if "x86_64" in line and ("abiFilters" in line or "include(" in line)
+          ]
+          if leftover:
+              raise SystemExit("ABI 配置仍残留 x86_64：%s" % leftover)
           path.write_text(patched, encoding="utf-8")
-          print("ABI 已收窄为 arm64-v8a，isUniversalApk=false")
+          print("ABI 已收窄为 arm64-v8a（ndk.abiFilters + splits.abi），isUniversalApk=false")
           PATCH
           grep -nE -A1 'splits|include\(|isUniversalApk' app/build.gradle.kts | sed -n 1,20p
 
@@ -224,7 +232,11 @@ jobs:
 
       - name: Build Play AAB
         if: env.HAS_PLAY == 'true'
-        run: ./gradlew bundlePlayRelease --stacktrace
+        run: |
+          # 恢复上一步改动的 gradle 文件：AAB 要同时带 arm64-v8a 和 x86_64（bundle 任务本来就不启用 splits）
+          git checkout -- app/build.gradle.kts
+          grep -nE 'abiFilters|include\(|isUniversalApk' app/build.gradle.kts
+          ./gradlew bundlePlayRelease --stacktrace
 
       # 只发 arm64-v8a；文件名带版本号；mapping 压缩成 zip，解压后用 retrace 还原崩溃堆栈
       - name: Prepare release assets
