@@ -1550,6 +1550,19 @@ class ChatService(
         deleteMessage(conversationId, message.id, failIfMissing = false)
     }
 
+    // 一次删掉多条消息（对话地图里的批量编辑），只落库一次
+    suspend fun deleteMessages(
+        conversationId: Uuid,
+        messageIds: List<Uuid>,
+    ) {
+        if (messageIds.isEmpty()) return
+        mutate(conversationId) { conversation ->
+            messageIds.fold(conversation) { acc, messageId ->
+                acc.deleteMessage(messageId) ?: acc
+            }
+        }
+    }
+
     // 不清理会话缓存
     suspend fun stopGeneration(conversationId: Uuid) {
         val session = sessionManager.get(conversationId) ?: return

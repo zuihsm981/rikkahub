@@ -69,6 +69,7 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Edit01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.MessageAdd01
@@ -311,6 +312,8 @@ private fun ChatPageContent(
 
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val selectionState = rememberChatSelectionState()
+    // 对话地图里的批量编辑（勾选后删除）
+    val previewEditState = rememberChatPreviewEditState()
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val hazeState = rememberHazeState()
     var showFilesSheet by remember { mutableStateOf(false) }
@@ -349,7 +352,12 @@ private fun ChatPageContent(
     TTSAutoPlay(vm = vm, setting = setting, conversation = conversation)
 
     BackHandler(previewMode) {
-        previewMode = false
+        // 编辑中先退出编辑，再退出对话地图
+        if (previewEditState.editing) {
+            previewEditState.cancel()
+        } else {
+            previewMode = false
+        }
     }
 
     Surface(
@@ -374,7 +382,13 @@ private fun ChatPageContent(
                     },
                     onShowOverview = {
                         selectionState.selecting = false
+                        previewEditState.cancel()
                         previewMode = true
+                    },
+                    onEditMessages = {
+                        selectionState.selecting = false
+                        previewMode = true
+                        previewEditState.start()
                     },
                     onExport = {
                         // 跟消息上的分享一样进入多选，默认全选，用户可以再挑
@@ -465,12 +479,17 @@ private fun ChatPageContent(
                 state = chatListState,
                 previewListState = previewListState,
                 selectionState = selectionState,
+                previewEditState = previewEditState,
                 scrollAnchor = chatScrollAnchor,
                 loading = loadingJob != null,
                 compressing = sessionActivity == SessionActivity.Compressing,
                 processingStatus = processingStatus,
                 previewMode = previewMode,
-                onPreviewModeChange = { previewMode = it },
+                onPreviewModeChange = {
+                    // 滑回聊天页时顺手退出编辑
+                    if (!it) previewEditState.cancel()
+                    previewMode = it
+                },
                 settings = setting,
                 hazeState = hazeState,
                 errors = errors,
@@ -497,6 +516,13 @@ private fun ChatPageContent(
                         vm.deleteMessage(it)
                     }
                 },
+                onDeleteMessages = { messageIds ->
+                    if (loadingJob != null) {
+                        vm.showDeleteBlockedWhileGeneratingError()
+                    } else {
+                        vm.deleteMessages(messageIds)
+                    }
+                },
                 onUpdateMessage = { newNode ->
                     vm.selectMessageNode(newNode.id, newNode.selectIndex)
                 },
@@ -511,6 +537,7 @@ private fun ChatPageContent(
                     vm.clearTranslationField(message.id)
                 },
                 onJumpToMessage = { index ->
+                    previewEditState.cancel()
                     previewMode = false
                     scope.launch {
                         chatListState.requestScrollToItem(index)
@@ -649,6 +676,7 @@ private fun TopBar(
     showCapsuleBackground: Boolean,
     onNewChat: () -> Unit,
     onShowOverview: () -> Unit,
+    onEditMessages: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
     onUpdateTitle: (String) -> Unit
@@ -741,6 +769,7 @@ private fun TopBar(
                 ChatPageMenu(
                     enabled = conversation.messageNodes.isNotEmpty(),
                     onShowOverview = onShowOverview,
+                    onEditMessages = onEditMessages,
                     onExport = onExport,
                     onDelete = onDelete,
                 )
@@ -790,6 +819,7 @@ private fun TopBar(
 private fun ChatPageMenu(
     enabled: Boolean,
     onShowOverview: () -> Unit,
+    onEditMessages: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -830,19 +860,26 @@ private fun ChatPageMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 3)) {
                 MenuItem(
                     text = stringResource(R.string.chat_page_conversation_map),
                     icon = HugeIcons.LeftToRightListBullet,
                     index = 0,
-                    count = 2,
+                    count = 3,
                     onClick = onShowOverview,
+                )
+                MenuItem(
+                    text = stringResource(R.string.edit),
+                    icon = HugeIcons.Edit01,
+                    index = 1,
+                    count = 3,
+                    onClick = onEditMessages,
                 )
                 MenuItem(
                     text = stringResource(R.string.export_title),
                     icon = HugeIcons.Share04,
-                    index = 1,
-                    count = 2,
+                    index = 2,
+                    count = 3,
                     onClick = onExport,
                 )
             }

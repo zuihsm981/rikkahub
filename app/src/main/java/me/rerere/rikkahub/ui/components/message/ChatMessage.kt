@@ -234,6 +234,7 @@ fun ChatMessage(
                     onOpenActionSheet = {
                         showActionsSheet = true
                     },
+                    onDelete = onDelete,
                     onTranslate = onTranslate,
                     onClearTranslation = onClearTranslation
                 )
@@ -254,7 +255,6 @@ fun ChatMessage(
         ChatMessageActionsSheet(
             message = message,
             onEdit = onEdit,
-            onDelete = onDelete,
             onShare = onShare,
             onFork = onFork,
             model = model,

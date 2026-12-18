@@ -74,6 +74,7 @@ fun ColumnScope.ChatMessageActionButtons(
     onUpdate: (MessageNode) -> Unit,
     onRegenerate: () -> Unit,
     onOpenActionSheet: () -> Unit,
+    onDelete: () -> Unit,
     onTranslate: ((UIMessage, Locale) -> Unit)? = null,
     onClearTranslation: (UIMessage) -> Unit = {},
 ) {
@@ -161,6 +162,12 @@ fun ColumnScope.ChatMessageActionButtons(
                 )
             }
         }
+
+        ChatMessageActionButton(
+            icon = HugeIcons.Delete01,
+            contentDescription = stringResource(R.string.delete),
+            onClick = onDelete,
+        )
 
         ChatMessageActionButton(
             icon = HugeIcons.MoreVertical,
@@ -258,7 +265,6 @@ private class MessageSheetAction(
 fun ChatMessageActionsSheet(
     message: UIMessage,
     model: Model?,
-    onDelete: () -> Unit,
     onEdit: () -> Unit,
     onShare: () -> Unit,
     onFork: () -> Unit,
@@ -295,7 +301,6 @@ fun ChatMessageActionsSheet(
                     )
                 )
             }
-            add(MessageSheetAction(HugeIcons.Delete01, stringResource(R.string.delete), destructive = true, onClick = onDelete))
         }
 
         Column(

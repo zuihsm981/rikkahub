@@ -1818,6 +1818,7 @@
   <string name="history_page_delete_selected_text">The %1$d selected conversations will be deleted. This can\'t be undone.</string>
   <string name="chat_page_conversation_map">Conversation map</string>
   <string name="chat_page_delete_conversation_confirm">Delete this conversation? This cannot be undone.</string>
+  <string name="chat_page_delete_selected_messages_confirm">Delete %1$d selected messages? This cannot be undone.</string>
   <string name="chat_page_export_failed">Export failed: %1$s</string>
   <string name="chat_page_select_all">Select all</string>
   <string name="chat_page_deselect_all">Deselect all</string>

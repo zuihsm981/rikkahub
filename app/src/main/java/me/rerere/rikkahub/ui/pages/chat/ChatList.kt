@@ -81,6 +81,7 @@ fun ChatList(
     state: LazyListState,
     previewListState: LazyListState,
     selectionState: ChatSelectionState,
+    previewEditState: ChatPreviewEditState,
     scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
     compressing: Boolean = false,
@@ -96,6 +97,7 @@ fun ChatList(
     onEdit: (UIMessage) -> Unit = {},
     onForkMessage: (UIMessage) -> Unit = {},
     onDelete: (UIMessage) -> Unit = {},
+    onDeleteMessages: (List<Uuid>) -> Unit = {},
     onUpdateMessage: (MessageNode) -> Unit = {},
     onClickSuggestion: (String) -> Unit = {},
     onTranslate: ((UIMessage, java.util.Locale) -> Unit)? = null,
@@ -189,6 +191,8 @@ fun ChatList(
                     settings = settings,
                     hazeState = hazeState,
                     onJumpToMessage = onJumpToMessage,
+                    editState = previewEditState,
+                    onDeleteMessages = onDeleteMessages,
                 )
             }
         }

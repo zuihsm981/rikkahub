@@ -380,6 +380,14 @@ class ChatVM(
         }
     }
 
+    // 对话地图的批量编辑：一次删掉选中的多条消息
+    fun deleteMessages(messageIds: List<Uuid>) {
+        if (messageIds.isEmpty()) return
+        viewModelScope.launch {
+            chatService.deleteMessages(_conversationId, messageIds)
+        }
+    }
+
     fun showDeleteBlockedWhileGeneratingError() {
         chatService.addError(
             error = IllegalStateException("请先停止生成再删除消息"),

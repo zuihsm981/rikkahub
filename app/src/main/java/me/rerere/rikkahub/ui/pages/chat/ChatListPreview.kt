@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,11 +17,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -57,6 +64,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Attachment01
 import me.rerere.hugeicons.stroke.Cancel01
+import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.FavouriteCircle
 import me.rerere.hugeicons.stroke.Image01
 import me.rerere.hugeicons.stroke.Package01
@@ -72,6 +80,9 @@ import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.utils.plus
+import me.rerere.ui.components.ListSelectableItem
+import me.rerere.ui.components.RikkaConfirmDialog
+import me.rerere.ui.components.Tooltip
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -89,6 +100,8 @@ private data class PreviewRound(
     // 点击跳转的目标，取这一轮第一个节点
     val firstIndex: Int,
     val lastIndex: Int,
+    // 这一轮里每条消息的 id，概览里批量删除时按它删
+    val messageIds: List<Uuid>,
     val user: UIMessage?,
     val reply: UIMessage?,
     // 去掉 Markdown 标记、折叠空白后的纯文本，搜索和摘要都用它
@@ -120,6 +133,7 @@ private fun List<MessageNode>.toPreviewRounds(): List<PreviewRound> {
             id = group.first().value.id,
             firstIndex = group.first().index,
             lastIndex = group.last().index,
+            messageIds = group.map { it.value.currentMessage.id },
             user = user,
             reply = replies.lastOrNull(),
             userText = user?.toPreviewText().orEmpty(),
@@ -144,6 +158,8 @@ internal fun ChatListPreview(
     settings: Settings,
     hazeState: HazeState,
     onJumpToMessage: (Int) -> Unit,
+    editState: ChatPreviewEditState,
+    onDeleteMessages: (List<Uuid>) -> Unit,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val query = searchQuery.trim()
@@ -159,6 +175,13 @@ internal fun ChatListPreview(
     val rounds = loadedRounds.orEmpty()
     val filtered = remember(rounds, query) {
         if (query.isEmpty()) rounds else rounds.filter { it.matches(query) }
+    }
+
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    // 选中的卡片对应的消息 id，确认删除时一起删
+    val selectedIds = editState.selectedIds.toList()
+    val selectedMessageIds = remember(rounds, selectedIds) {
+        rounds.filter { it.id in selectedIds }.flatMap { it.messageIds }
     }
 
     val assistant = remember(settings.assistants, conversation.assistantId) {
@@ -224,26 +247,38 @@ internal fun ChatListPreview(
             }
 
             items(items = filtered, key = { it.id }) { round ->
-                if (round.checkpoint) {
-                    PreviewCheckpointCard(
+                // 编辑模式下点卡片是勾选/取消勾选，平时才是跳转到对应位置
+                val onCardClick: () -> Unit = if (editState.editing) {
+                    { editState.toggle(round.id) }
+                } else {
+                    { onJumpToMessage(round.firstIndex) }
+                }
+                ListSelectableItem(
+                    key = round.id,
+                    selectedKeys = editState.selectedIds,
+                    onSelectChange = { editState.toggle(round.id) },
+                    enabled = editState.editing,
+                    modifier = Modifier.animateItem(),
+                ) {
+                    if (round.checkpoint) {
+                        PreviewCheckpointCard(
+                            round = round,
+                            query = query,
+                            isCurrent = currentIndex in round.firstIndex..round.lastIndex,
+                            onClick = onCardClick,
+                        )
+                        return@ListSelectableItem
+                    }
+                    val reply = round.reply
+                    PreviewRoundCard(
                         round = round,
                         query = query,
+                        assistant = assistant,
+                        model = reply?.let { it.modelId?.let(modelById::get) ?: it.snapshotModel() },
                         isCurrent = currentIndex in round.firstIndex..round.lastIndex,
-                        onClick = { onJumpToMessage(round.firstIndex) },
-                        modifier = Modifier.animateItem(),
+                        onClick = onCardClick,
                     )
-                    return@items
                 }
-                val reply = round.reply
-                PreviewRoundCard(
-                    round = round,
-                    query = query,
-                    assistant = assistant,
-                    model = reply?.let { it.modelId?.let(modelById::get) ?: it.snapshotModel() },
-                    isCurrent = currentIndex in round.firstIndex..round.lastIndex,
-                    onClick = { onJumpToMessage(round.firstIndex) },
-                    modifier = Modifier.animateItem(),
-                )
             }
         }
 
@@ -254,6 +289,97 @@ internal fun ChatListPreview(
             totalCount = rounds.size,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = searchBarTop),
         )
+
+        // 编辑模式下的批量操作栏，和聊天页的多选工具栏位置对齐
+        if (editState.editing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                PreviewEditToolbar(
+                    state = editState,
+                    allIds = filtered.map { it.id },
+                    onDelete = { showDeleteConfirm = true },
+                    modifier = Modifier.offset(y = (-48).dp),
+                )
+            }
+        }
+    }
+
+    RikkaConfirmDialog(
+        show = showDeleteConfirm,
+        title = stringResource(R.string.delete),
+        confirmText = stringResource(R.string.delete),
+        dismissText = stringResource(R.string.cancel),
+        onConfirm = {
+            showDeleteConfirm = false
+            onDeleteMessages(selectedMessageIds)
+            editState.cancel()
+        },
+        onDismiss = { showDeleteConfirm = false },
+        text = {
+            Text(
+                stringResource(
+                    R.string.chat_page_delete_selected_messages_confirm,
+                    selectedMessageIds.size,
+                )
+            )
+        },
+    )
+}
+
+/**
+ * 概览页编辑模式下浮在底部的工具栏：退出编辑、全选/取消全选、删除所选。
+ */
+@Composable
+private fun PreviewEditToolbar(
+    state: ChatPreviewEditState,
+    allIds: List<Uuid>,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 进入编辑只是底部多出一条工具栏，读屏用户察觉不到；标成窗格让 TalkBack 出现时播报
+    val paneName = stringResource(R.string.edit)
+    HorizontalFloatingToolbar(
+        expanded = true,
+        modifier = modifier.semantics { paneTitle = paneName },
+    ) {
+        Tooltip(
+            tooltip = {
+                Text(stringResource(R.string.chat_page_clear_selection))
+            }
+        ) {
+            IconButton(onClick = { state.cancel() }) {
+                Icon(HugeIcons.Cancel01, stringResource(R.string.chat_page_clear_selection))
+            }
+        }
+        // 图标看不出是全选，直接写文字；全部选中时变成取消全选
+        TextButton(onClick = { state.toggleAll(allIds) }) {
+            Text(
+                stringResource(
+                    if (state.isAllSelected(allIds)) R.string.chat_page_deselect_all
+                    else R.string.chat_page_select_all
+                )
+            )
+        }
+        Tooltip(
+            tooltip = {
+                Text(stringResource(R.string.delete))
+            }
+        ) {
+            FilledIconButton(
+                onClick = onDelete,
+                enabled = state.selectedIds.isNotEmpty(),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Icon(HugeIcons.Delete01, stringResource(R.string.delete))
+            }
+        }
     }
 }
 

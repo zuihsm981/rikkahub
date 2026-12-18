@@ -63,6 +63,49 @@ class ChatSelectionState {
 fun rememberChatSelectionState(): ChatSelectionState = remember { ChatSelectionState() }
 
 /**
+ * 对话地图（概览页）的批量编辑状态：从顶栏菜单进入编辑后，可以勾选多轮对话一起删除。
+ * 选中项存的是每轮第一张卡片的 id。
+ */
+@Stable
+class ChatPreviewEditState {
+    var editing by mutableStateOf(false)
+    val selectedIds = mutableStateListOf<Uuid>()
+
+    fun start() {
+        selectedIds.clear()
+        editing = true
+    }
+
+    fun cancel() {
+        editing = false
+        selectedIds.clear()
+    }
+
+    fun isSelected(id: Uuid): Boolean = id in selectedIds
+
+    fun toggle(id: Uuid) {
+        if (!selectedIds.remove(id)) {
+            selectedIds.add(id)
+        }
+    }
+
+    fun isAllSelected(ids: List<Uuid>): Boolean =
+        selectedIds.isNotEmpty() && ids.all { it in selectedIds }
+
+    // 全部选中时清空，否则补齐成全选
+    fun toggleAll(ids: List<Uuid>) {
+        val allSelected = isAllSelected(ids)
+        selectedIds.clear()
+        if (!allSelected) {
+            selectedIds.addAll(ids)
+        }
+    }
+}
+
+@Composable
+fun rememberChatPreviewEditState(): ChatPreviewEditState = remember { ChatPreviewEditState() }
+
+/**
  * 多选时浮在底部的工具栏：取消、全选/取消全选、确认。
  */
 @Composable
