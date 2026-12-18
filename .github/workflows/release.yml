@@ -193,36 +193,48 @@ jobs:
           fi
           head -c 120 app/google-services.json; echo
 
-      # 只产出 arm64-v8a：同时收窄 ndk.abiFilters 与 splits.abi.include，并关掉 universal 包。
-      # AGP 9.x 要求 ndk.abiFilters 必须是 splits.abi.include 的子集，否则报
-      # "Conflicting configuration : 'arm64-v8a,x86_64' in ndk abiFilters cannot be present when splits abi filters are set"
+      # 只产出 arm64-v8a：AGP 9.x 里 defaultConfig.ndk.abiFilters 与 splits.abi 互斥，
+      # 只要两者都设置（哪怕取值相同）就会报
+      # "Conflicting configuration : 'arm64-v8a' in ndk abiFilters cannot be present when splits abi filters are set"
+      # 所以这里删掉 ndk { abiFilters } 整块，只用 splits.abi 控制 ABI，并关掉 universal 包。
       - name: Restrict ABI to arm64-v8a
         run: |
           set -euo pipefail
           python3 - <<'PATCH'
           from pathlib import Path
 
+          import re
+          from pathlib import Path
+
           path = Path("app/build.gradle.kts")
           text = path.read_text(encoding="utf-8")
-          patched = (
-              text.replace('abiFilters += listOf("arm64-v8a", "x86_64")', 'abiFilters += listOf("arm64-v8a")')
-                  .replace('include("arm64-v8a", "x86_64")', 'include("arm64-v8a")')
-                  .replace("isUniversalApk = true", "isUniversalApk = false")
+
+          # 1) 删除 defaultConfig.ndk { abiFilters += listOf(...) } —— 与 splits.abi 互斥
+          patched, removed = re.subn(
+              r"[ \t]*ndk\s*\{\s*\n[ \t]*abiFilters[^\n]*\n[ \t]*\}\s*\n",
+              "",
+              text,
           )
-          if 'abiFilters += listOf("arm64-v8a")' not in patched:
-              raise SystemExit("未能收窄 ndk.abiFilters，请检查 app/build.gradle.kts 的 defaultConfig.ndk")
+          if removed != 1:
+              raise SystemExit("未能删除 defaultConfig.ndk 的 abiFilters 块，请检查 app/build.gradle.kts")
+
+          # 2) splits.abi 只保留 arm64-v8a，并关闭 universal APK
+          patched = (
+              patched.replace('include("arm64-v8a", "x86_64")', 'include("arm64-v8a")')
+                     .replace("isUniversalApk = true", "isUniversalApk = false")
+          )
+
+          if "abiFilters" in patched:
+              raise SystemExit("app/build.gradle.kts 里仍然存在 abiFilters，会与 splits.abi 冲突")
           if 'include("arm64-v8a")' not in patched or "isUniversalApk = false" not in patched:
               raise SystemExit("未能收窄 splits.abi 配置，请检查 app/build.gradle.kts 的 splits 段")
-          leftover = [
-              line for line in patched.splitlines()
-              if "x86_64" in line and ("abiFilters" in line or "include(" in line)
-          ]
-          if leftover:
-              raise SystemExit("ABI 配置仍残留 x86_64：%s" % leftover)
+          if "x86_64" in patched:
+              raise SystemExit("配置里仍残留 x86_64")
+
           path.write_text(patched, encoding="utf-8")
-          print("ABI 已收窄为 arm64-v8a（ndk.abiFilters + splits.abi），isUniversalApk=false")
+          print("ABI 已收窄为 arm64-v8a（移除 ndk.abiFilters，splits.abi 只留 arm64-v8a，isUniversalApk=false）")
           PATCH
-          grep -nE -A1 'splits|include\(|isUniversalApk' app/build.gradle.kts | sed -n 1,20p
+          grep -nE 'abiFilters|splits|include\(|isUniversalApk|ndk' app/build.gradle.kts || true
 
       # splits.abi 按命令里是否含 bundle 任务决定是否拆分 ABI，因此 APK 与 AAB 必须分两次构建
       - name: Build GitHub release APK
