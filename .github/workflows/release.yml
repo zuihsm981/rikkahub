@@ -5,6 +5,13 @@ on:
   push:
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
+  # 也支持在 Actions 页面手动触发：fork 后没有打 tag 也能直接出包
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '覆盖版本号（留空则使用 app/build.gradle.kts 中的 versionName）'
+        required: false
+        default: ''
 
 env:
   # Play 发布轨道：production / beta / alpha / internal
@@ -12,26 +19,68 @@ env:
   # draft：上传后停在 Play Console 草稿，填好更新说明后手动发布
   PLAY_STATUS: draft
 
+# 同一分支/tag 的发布串行执行，避免两次 Release 互相覆盖资产
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # 创建 Release 需要写权限
 
+    # 关键：fork 后没有配置这些 Secrets 时自动降级，不让工作流直接失败
+    #   - 没有签名密钥 -> 现场生成临时 keystore（产物可安装，但不是正式签名）
+    #   - 没有 google-services.json -> 写入占位配置（Firebase / Crashlytics 不上报）
+    #   - 没有 Play 服务账号 -> 跳过 AAB 构建与上架步骤
+    env:
+      HAS_SIGNING: ${{ secrets.KEY_BASE64 != '' && secrets.SIGNING_CONFIG != '' }}
+      HAS_GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # spotless ratchetFrom(origin/master) 需要完整的 origin/master
 
-      # tag 必须和 versionName 一致，避免打错 tag 发出版本号对不上的包
-      - name: Check version
+      # tag 触发时必须和 versionName 一致，避免打错 tag 发出版本号对不上的包；
+      # 手动触发时可以直接用 gradle 里的版本号，或通过 inputs.version 覆盖
+      - name: Resolve version
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          VERSION_NAME=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-          if [ "$TAG" != "$VERSION_NAME" ]; then
-            echo "::error::tag ($TAG) 与 versionName ($VERSION_NAME) 不一致"
+          set -euo pipefail
+          VERSION_NAME=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$VERSION_NAME" ]; then
+            echo "::error::无法从 app/build.gradle.kts 读取 versionName"
             exit 1
           fi
-          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [ "$TAG" != "$VERSION_NAME" ]; then
+              echo "::error::tag ($TAG) 与 versionName ($VERSION_NAME) 不一致"
+              exit 1
+            fi
+            VERSION="$TAG"
+          else
+            VERSION="${INPUT_VERSION:-$VERSION_NAME}"
+            # 手动覆盖版本号时同步改 gradle，保证 APK 内 BuildConfig.VERSION_NAME 与产物文件名一致
+            if [ "$VERSION" != "$VERSION_NAME" ]; then
+              if grep -qF "versionName = \"$VERSION_NAME\"" app/build.gradle.kts; then
+                sed -i "s/versionName = \"$VERSION_NAME\"/versionName = \"$VERSION\"/" app/build.gradle.kts
+                echo "已把 versionName 覆盖为 $VERSION"
+              else
+                echo "::error::无法把 versionName $VERSION_NAME 覆盖为 $VERSION"
+                exit 1
+              fi
+            fi
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "### 构建版本：\`$VERSION\`" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
       # 与 Android Studio 自带的 JetBrains Runtime 21 保持一致
       - name: Set up JDK
@@ -69,37 +118,149 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
-      - name: Prepare build files
+      # 签名配置：优先用 Secrets（KEY_BASE64 + SIGNING_CONFIG），没有就现场生成临时密钥
+      # app/build.gradle.kts 里 storeFile = file(storeFilePath)，相对 app 模块目录解析
+      - name: Prepare signing config
+        env:
+          KEY_BASE64: ${{ secrets.KEY_BASE64 }}
+          SIGNING_CONFIG: ${{ secrets.SIGNING_CONFIG }}
         run: |
-          # 解码base64编码的keystore文件
-          echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
+          set -euo pipefail
+          rm -f app/app.key local.properties
+          if [ "$HAS_SIGNING" = "true" ]; then
+            printf '%s' "$KEY_BASE64" | base64 -d > app/app.key
+            printf '%s\n' "$SIGNING_CONFIG" > local.properties
+            echo "使用仓库 Secrets 中的正式签名配置"
+          else
+            echo "::warning title=使用临时签名::未配置 KEY_BASE64 / SIGNING_CONFIG，已自动生成临时签名密钥。产物可直接安装，但无法覆盖正式版安装，请勿用于正式分发。"
+            keytool -genkeypair -v \
+              -keystore app/app.key -storetype PKCS12 \
+              -alias rikkahub -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android \
+              -dname "CN=rikkahub, OU=dev, O=dev, L=dev, ST=dev, C=CN"
+            cat > local.properties <<'PROPS'
+          storeFile=app.key
+          storePassword=android
+          keyAlias=rikkahub
+          keyPassword=android
+          PROPS
+          fi
+          ls -l app/app.key local.properties
 
-          # 写入签名配置到local.properties
-          echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
+      # google-services 插件在缺少 app/google-services.json 时会直接让构建失败，
+      # 没有配置 Secret 时写一份占位配置（包名必须与 applicationId 一致）
+      - name: Prepare google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_GOOGLE_SERVICES" = "true" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "已写入 Secrets 中的 google-services.json"
+          else
+            echo "::warning title=缺少 google-services.json::未配置 GOOGLE_SERVICES_JSON，已写入占位配置以便编译通过（Firebase / Crashlytics 不会真正上报数据）。"
+            cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "0",
+              "project_id": "rikkahub-local-build",
+              "storage_bucket": "rikkahub-local-build.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:0:android:0000000000000000",
+                  "android_client_info": {
+                    "package_name": "me.rerere.rikkahub"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyDummyKeyForBuildOnly000000000000"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+          fi
+          head -c 120 app/google-services.json; echo
 
-          # 写入Google Services配置
-          echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+      # 只产出 arm64-v8a：把 splits.abi 的 include 收窄并关掉 universal 包，
+      # 只影响本次 CI 构建（APK 拆包配置），不改仓库源码，Play AAB 的 ndk abiFilters 也不受影响
+      - name: Restrict ABI to arm64-v8a
+        run: |
+          set -euo pipefail
+          python3 - <<'PATCH'
+          from pathlib import Path
 
-      # 两个渠道必须分开跑：splits.abi 按命令里是否含 bundle 任务决定是否拆分，
-      # 放在同一条命令里 APK 就不会按 ABI 拆分了
-      - name: Build GitHub APK
+          path = Path("app/build.gradle.kts")
+          text = path.read_text(encoding="utf-8")
+          patched = (
+              text.replace('include("arm64-v8a", "x86_64")', 'include("arm64-v8a")')
+                  .replace("isUniversalApk = true", "isUniversalApk = false")
+          )
+          if 'include("arm64-v8a")' not in patched or "isUniversalApk = false" not in patched:
+              raise SystemExit("未能收窄 splits.abi 配置，请检查 app/build.gradle.kts 的 splits 段是否被改动")
+          if 'include("arm64-v8a", "x86_64")' in patched:
+              raise SystemExit("splits.abi 仍然包含 x86_64")
+          path.write_text(patched, encoding="utf-8")
+          print("ABI 已收窄为 arm64-v8a，isUniversalApk=false")
+          PATCH
+          grep -nE -A1 'splits|include\(|isUniversalApk' app/build.gradle.kts | sed -n 1,20p
+
+      # splits.abi 按命令里是否含 bundle 任务决定是否拆分 ABI，因此 APK 与 AAB 必须分两次构建
+      - name: Build GitHub release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleGithubRelease
+          ./gradlew assembleGithubRelease --stacktrace
 
       - name: Build Play AAB
-        run: ./gradlew bundlePlayRelease
+        if: env.HAS_PLAY == 'true'
+        run: ./gradlew bundlePlayRelease --stacktrace
 
-      # 只发 arm64 APK，文件名带版本号；mapping 压缩成 zip，解压后用 retrace 还原崩溃堆栈
+      # 只发 arm64-v8a；文件名带版本号；mapping 压缩成 zip，解压后用 retrace 还原崩溃堆栈
       - name: Prepare release assets
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/github/release/*-arm64-v8a-release.apk "dist/rikkahub-${VERSION}-arm64-v8a.apk"
-          cp app/build/outputs/mapping/githubRelease/mapping.txt "dist/mapping-${VERSION}.txt"
-          (cd dist && zip -j "mapping-${VERSION}.zip" "mapping-${VERSION}.txt" && rm "mapping-${VERSION}.txt")
+          apk=$(ls app/build/outputs/apk/github/release/*-arm64-v8a-release.apk 2>/dev/null | head -n 1 || true)
+          if [ -z "$apk" ]; then
+            echo "::error::没有找到 arm64-v8a 的 release APK，实际产物："
+            find app/build/outputs/apk -name '*.apk' -print || true
+            exit 1
+          fi
+          cp -f "$apk" "dist/rikkahub-${VERSION}-arm64-v8a.apk"
+          mapping=app/build/outputs/mapping/githubRelease/mapping.txt
+          if [ -f "$mapping" ]; then
+            cp "$mapping" "dist/mapping-${VERSION}.txt"
+            (cd dist && zip -j "mapping-${VERSION}.zip" "mapping-${VERSION}.txt" && rm "mapping-${VERSION}.txt")
+          fi
           ls -l dist
+          {
+            echo ""
+            echo "### 构建产物（仅 arm64-v8a）"
+            echo '```'
+            ls -1 dist
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+      # 即使 Release 没能创建（例如没有写权限），也能在 Actions 页面下载 APK（仅 arm64-v8a）
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rikkahub-${{ steps.version.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
 
       # 建草稿 Release，填好更新日志后在 GitHub 上手动发布
       - name: Create draft release
@@ -111,6 +272,7 @@ jobs:
           files: dist/*
 
       - name: Upload to Google Play
+        if: env.HAS_PLAY == 'true'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
