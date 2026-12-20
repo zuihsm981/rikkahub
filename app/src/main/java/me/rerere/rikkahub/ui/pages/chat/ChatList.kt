@@ -97,7 +97,7 @@ fun ChatList(
     onEdit: (UIMessage) -> Unit = {},
     onForkMessage: (UIMessage) -> Unit = {},
     onDelete: (UIMessage) -> Unit = {},
-    onDeleteMessages: (List<Uuid>) -> Unit = {},
+    onDeleteNodes: (List<Uuid>) -> Unit = {},
     onUpdateMessage: (MessageNode) -> Unit = {},
     onClickSuggestion: (String) -> Unit = {},
     onTranslate: ((UIMessage, java.util.Locale) -> Unit)? = null,
@@ -196,7 +196,7 @@ fun ChatList(
                     hazeState = hazeState,
                     onJumpToMessage = onJumpToMessage,
                     editState = previewEditState,
-                    onDeleteMessages = onDeleteMessages,
+                    onDeleteNodes = onDeleteNodes,
                 )
             }
         }

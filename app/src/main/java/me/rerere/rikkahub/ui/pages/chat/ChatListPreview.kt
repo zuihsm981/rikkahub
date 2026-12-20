@@ -101,8 +101,8 @@ private data class PreviewRound(
     // 点击跳转的目标，取这一轮第一个节点
     val firstIndex: Int,
     val lastIndex: Int,
-    // 这一轮里每条消息的 id，概览里批量删除时按它删
-    val messageIds: List<Uuid>,
+    // 这一轮包含的节点 id（用户消息节点 + 它的回复节点），概览里批量删除时按节点整条删
+    val nodeIds: List<Uuid>,
     val user: UIMessage?,
     val reply: UIMessage?,
     // 去掉 Markdown 标记、折叠空白后的纯文本，搜索和摘要都用它
@@ -134,7 +134,7 @@ private fun List<MessageNode>.toPreviewRounds(): List<PreviewRound> {
             id = group.first().value.id,
             firstIndex = group.first().index,
             lastIndex = group.last().index,
-            messageIds = group.map { it.value.currentMessage.id },
+            nodeIds = group.map { it.value.id },
             user = user,
             reply = replies.lastOrNull(),
             userText = user?.toPreviewText().orEmpty(),
@@ -160,7 +160,7 @@ internal fun ChatListPreview(
     hazeState: HazeState,
     onJumpToMessage: (Int) -> Unit,
     editState: ChatPreviewEditState,
-    onDeleteMessages: (List<Uuid>) -> Unit,
+    onDeleteNodes: (List<Uuid>) -> Unit,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val query = searchQuery.trim()
@@ -179,10 +179,10 @@ internal fun ChatListPreview(
     }
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    // 选中的卡片对应的消息 id，确认删除时一起删
+    // 选中的卡片对应的节点 id（用户消息 + 它的回复），确认删除时整条删掉
     val selectedIds = editState.selectedIds.toList()
-    val selectedMessageIds = remember(rounds, selectedIds) {
-        rounds.filter { it.id in selectedIds }.flatMap { it.messageIds }
+    val selectedNodeIds = remember(rounds, selectedIds) {
+        rounds.filter { it.id in selectedIds }.flatMap { it.nodeIds }
     }
 
     val assistant = remember(settings.assistants, conversation.assistantId) {
@@ -321,7 +321,7 @@ internal fun ChatListPreview(
         dismissText = stringResource(R.string.cancel),
         onConfirm = {
             showDeleteConfirm = false
-            onDeleteMessages(selectedMessageIds)
+            onDeleteNodes(selectedNodeIds)
             editState.cancel()
         },
         onDismiss = { showDeleteConfirm = false },
@@ -329,7 +329,7 @@ internal fun ChatListPreview(
             Text(
                 stringResource(
                     R.string.chat_page_delete_selected_messages_confirm,
-                    selectedMessageIds.size,
+                    selectedNodeIds.size,
                 )
             )
         },

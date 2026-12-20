@@ -380,11 +380,11 @@ class ChatVM(
         }
     }
 
-    // 对话地图的批量编辑：一次删掉选中的多条消息
-    fun deleteMessages(messageIds: List<Uuid>) {
-        if (messageIds.isEmpty()) return
+    // 对话地图的批量编辑：按节点整条删掉选中的几轮对话（用户消息 + 它的回复）
+    fun deleteNodes(nodeIds: List<Uuid>) {
+        if (nodeIds.isEmpty()) return
         viewModelScope.launch {
-            chatService.deleteMessages(_conversationId, messageIds)
+            chatService.deleteNodes(_conversationId, nodeIds)
         }
     }
 

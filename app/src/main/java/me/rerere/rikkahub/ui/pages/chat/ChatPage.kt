@@ -516,11 +516,11 @@ private fun ChatPageContent(
                         vm.deleteMessage(it)
                     }
                 },
-                onDeleteMessages = { messageIds ->
+                onDeleteNodes = { nodeIds ->
                     if (loadingJob != null) {
                         vm.showDeleteBlockedWhileGeneratingError()
                     } else {
-                        vm.deleteMessages(messageIds)
+                        vm.deleteNodes(nodeIds)
                     }
                 },
                 onUpdateMessage = { newNode ->

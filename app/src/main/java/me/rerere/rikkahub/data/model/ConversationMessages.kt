@@ -25,6 +25,19 @@ internal fun Conversation.deleteMessage(messageId: Uuid): Conversation? {
 }
 
 /**
+ * 批量删除整节点：不管节点里有几个分支，选中的节点整条删掉。
+ *
+ * 对话地图里的批量编辑是按「一轮对话」删的，用户消息和它的回复要一起去掉，
+ * 所以按节点删而不是按消息删（按消息删只会去掉当前分支，节点里还有别的分支时节点会留下）。
+ */
+internal fun Conversation.deleteNodes(nodeIds: Set<Uuid>): Conversation {
+    if (nodeIds.isEmpty()) return this
+    val remaining = messageNodes.filterNot { it.id in nodeIds }
+    if (remaining.size == messageNodes.size) return this
+    return copy(messageNodes = remaining)
+}
+
+/**
  * 用 [parts] 替换消息的内容，作为原节点的新分支；压缩检查点原地改写。消息不存在时原样返回。
  */
 internal fun Conversation.editMessage(messageId: Uuid, parts: List<UIMessagePart>): Conversation {

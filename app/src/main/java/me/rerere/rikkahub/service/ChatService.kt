@@ -63,6 +63,7 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.bindConfig
 import me.rerere.rikkahub.data.model.cancelInterruptedTools
 import me.rerere.rikkahub.data.model.deleteMessage
+import me.rerere.rikkahub.data.model.deleteNodes
 import me.rerere.rikkahub.data.model.editMessage
 import me.rerere.rikkahub.data.model.fillModelSnapshots
 import me.rerere.rikkahub.data.model.fork
@@ -1550,17 +1551,13 @@ class ChatService(
         deleteMessage(conversationId, message.id, failIfMissing = false)
     }
 
-    // 一次删掉多条消息（对话地图里的批量编辑），只落库一次
-    suspend fun deleteMessages(
+    // 对话地图批量编辑：把选中的几轮对话按节点整条删掉（用户消息 + 它的回复），只落库一次
+    suspend fun deleteNodes(
         conversationId: Uuid,
-        messageIds: List<Uuid>,
+        nodeIds: List<Uuid>,
     ) {
-        if (messageIds.isEmpty()) return
-        mutate(conversationId) { conversation ->
-            messageIds.fold(conversation) { acc, messageId ->
-                acc.deleteMessage(messageId) ?: acc
-            }
-        }
+        if (nodeIds.isEmpty()) return
+        mutate(conversationId) { it.deleteNodes(nodeIds.toSet()) }
     }
 
     // 不清理会话缓存
