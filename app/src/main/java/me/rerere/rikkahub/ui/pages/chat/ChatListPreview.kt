@@ -177,6 +177,8 @@ internal fun ChatListPreview(
     val filtered = remember(rounds, query) {
         if (query.isEmpty()) rounds else rounds.filter { it.matches(query) }
     }
+    // 当前列表顺序（搜索结果）；连选的区间按这个顺序取
+    val visibleIds = remember(filtered) { filtered.map { it.id } }
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     // 选中的卡片对应的节点 id（用户消息 + 它的回复），确认删除时整条删掉
@@ -253,16 +255,16 @@ internal fun ChatListPreview(
             }
 
             items(items = filtered, key = { it.id }) { round ->
-                // 编辑模式下点卡片是勾选/取消勾选，平时才是跳转到对应位置
+                // 编辑模式下点卡片是勾选/取消勾选（连选开着时是选区间），平时才是跳转到对应位置
                 val onCardClick: () -> Unit = if (editState.editing) {
-                    { editState.toggle(round.id) }
+                    { editState.onItemClick(visibleIds, round.id) }
                 } else {
                     { onJumpToMessage(round.firstIndex) }
                 }
                 ListSelectableItem(
                     key = round.id,
                     selectedKeys = editState.selectedIds,
-                    onSelectChange = { editState.toggle(round.id) },
+                    onSelectChange = { editState.onItemClick(visibleIds, round.id) },
                     enabled = editState.editing,
                     modifier = Modifier.animateItem(),
                 ) {
@@ -306,7 +308,7 @@ internal fun ChatListPreview(
             ) {
                 PreviewEditToolbar(
                     state = editState,
-                    allIds = filtered.map { it.id },
+                    allIds = visibleIds,
                     onDelete = { showDeleteConfirm = true },
                     modifier = Modifier.offset(y = (-48).dp),
                 )
@@ -369,6 +371,20 @@ private fun PreviewEditToolbar(
                     else R.string.chat_page_select_all
                 )
             )
+        }
+        // 连选：开启后点两个卡片，它们中间（含两端）的卡片会全部被选上
+        Tooltip(
+            tooltip = {
+                Text(stringResource(R.string.chat_page_range_select_desc))
+            }
+        ) {
+            TextButton(onClick = { state.toggleRangeSelect() }) {
+                Text(
+                    stringResource(R.string.chat_page_range_select),
+                    color = if (state.rangeSelecting) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Tooltip(
             tooltip = {

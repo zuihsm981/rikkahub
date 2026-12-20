@@ -1913,6 +1913,8 @@
   <string name="quick_start_page_provider_desc">ผู้ให้บริการคือแหล่งที่มาของโมเดล เลือกบริการจากรายการผู้ให้บริการ (เช่น DeepSeek, SiliconFlow หรือ OpenRouter) ป้อน API key จากเว็บไซต์ของบริการนั้น จากนั้นเพิ่มโมเดลที่ต้องการในหน้าโมเดล คุณยังสามารถสแกน QR code เพื่อนำเข้าการกำหนดค่าที่แชร์ไว้ได้</string>
   <string name="chat_page_delete_conversation_confirm">ลบบทสนทนานี้หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้</string>
   <string name="chat_page_delete_selected_messages_confirm">ลบข้อความที่เลือก %1$d รายการหรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้</string>
+  <string name="chat_page_range_select">เลือกช่วง</string>
+  <string name="chat_page_range_select_desc">แตะข้อความสองรายการเพื่อเลือกทุกรายการระหว่างนั้น</string>
   <string name="chat_page_export_failed">ส่งออกล้มเหลว: %1$s</string>
   <string name="chat_page_select_all">เลือกทั้งหมด</string>
   <string name="chat_page_deselect_all">ยกเลิกเลือกทั้งหมด</string>

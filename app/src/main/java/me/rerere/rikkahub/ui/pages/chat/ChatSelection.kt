@@ -71,14 +71,25 @@ class ChatPreviewEditState {
     var editing by mutableStateOf(false)
     val selectedIds = mutableStateListOf<Uuid>()
 
+    // 连选：点第一个卡片记锚点，再点第二个，两者之间的卡片（含两端）全部选上
+    var rangeSelecting by mutableStateOf(false)
+        private set
+
+    // 连选的起点，第一次点击时记下
+    private var rangeAnchor by mutableStateOf<Uuid?>(null)
+
     fun start() {
         selectedIds.clear()
+        rangeSelecting = false
+        rangeAnchor = null
         editing = true
     }
 
     fun cancel() {
         editing = false
         selectedIds.clear()
+        rangeSelecting = false
+        rangeAnchor = null
     }
 
     fun isSelected(id: Uuid): Boolean = id in selectedIds
@@ -87,6 +98,45 @@ class ChatPreviewEditState {
         if (!selectedIds.remove(id)) {
             selectedIds.add(id)
         }
+    }
+
+    // 开/关连选；切换时把上次的锚点清掉
+    fun toggleRangeSelect() {
+        rangeSelecting = !rangeSelecting
+        rangeAnchor = null
+    }
+
+    /** 卡片被点：连选模式走区间选择，平时就是普通勾选/取消 */
+    fun onItemClick(allIds: List<Uuid>, id: Uuid) {
+        if (rangeSelecting) selectRange(allIds, id) else toggle(id)
+    }
+
+    // [allIds] 是当前列表的顺序（搜索结果），区间按这个顺序取
+    private fun selectRange(allIds: List<Uuid>, id: Uuid) {
+        val anchor = rangeAnchor
+        if (anchor == null) {
+            // 第一次点击：记起点，起点也算选中
+            rangeAnchor = id
+            if (!selectedIds.contains(id)) selectedIds.add(id)
+            return
+        }
+        val from = allIds.indexOf(anchor)
+        val to = allIds.indexOf(id)
+        if (from == -1 || to == -1) {
+            // 列表变了（搜索/删掉了），锚点失效，把这次当成新的起点
+            rangeAnchor = id
+            if (!selectedIds.contains(id)) selectedIds.add(id)
+            return
+        }
+        val start = minOf(from, to)
+        val end = maxOf(from, to)
+        for (i in start..end) {
+            val item = allIds[i]
+            if (!selectedIds.contains(item)) selectedIds.add(item)
+        }
+        // 区间选完就退出连选，后续点击回到普通勾选
+        rangeSelecting = false
+        rangeAnchor = null
     }
 
     fun isAllSelected(ids: List<Uuid>): Boolean =

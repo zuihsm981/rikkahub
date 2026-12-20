@@ -1804,6 +1804,8 @@
   <string name="chat_page_conversation_map">خريطة المحادثة</string>
   <string name="chat_page_delete_conversation_confirm">هل تريد حذف هذه المحادثة؟ لا يمكن التراجع عن هذا الإجراء.</string>
   <string name="chat_page_delete_selected_messages_confirm">هل تريد حذف %1$d من الرسائل المحددة؟ لا يمكن التراجع عن هذا الإجراء.</string>
+  <string name="chat_page_range_select">تحديد النطاق</string>
+  <string name="chat_page_range_select_desc">اضغط على رسالتين لتحديد كل ما بينهما</string>
   <string name="chat_page_export_failed">فشل التصدير: %1$s</string>
   <string name="chat_page_select_all">تحديد الكل</string>
   <string name="chat_page_deselect_all">إلغاء تحديد الكل</string>

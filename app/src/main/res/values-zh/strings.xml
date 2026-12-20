@@ -1818,6 +1818,8 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="chat_page_conversation_map">对话地图</string>
   <string name="chat_page_delete_conversation_confirm">删除此对话？此操作无法撤销。</string>
   <string name="chat_page_delete_selected_messages_confirm">删除选中的 %1$d 条消息？此操作无法撤销。</string>
+  <string name="chat_page_range_select">连选</string>
+  <string name="chat_page_range_select_desc">点两个对话，自动选中它们中间的所有对话</string>
   <string name="chat_page_export_failed">导出失败：%1$s</string>
   <string name="chat_page_select_all">全选</string>
   <string name="chat_page_deselect_all">取消全选</string>

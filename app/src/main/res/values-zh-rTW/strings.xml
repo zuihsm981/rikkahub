@@ -1804,6 +1804,8 @@
   <string name="chat_page_conversation_map">對話地圖</string>
   <string name="chat_page_delete_conversation_confirm">刪除這段對話？此操作無法復原。</string>
   <string name="chat_page_delete_selected_messages_confirm">刪除選取的 %1$d 則訊息？此操作無法復原。</string>
+  <string name="chat_page_range_select">連選</string>
+  <string name="chat_page_range_select_desc">點兩個對話，自動選取它們中間的所有對話</string>
   <string name="chat_page_export_failed">匯出失敗：%1$s</string>
   <string name="chat_page_select_all">全選</string>
   <string name="chat_page_deselect_all">取消全選</string>

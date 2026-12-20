@@ -1806,6 +1806,8 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="chat_page_conversation_map">会話マップ</string>
   <string name="chat_page_delete_conversation_confirm">この会話を削除しますか？この操作は元に戻せません。</string>
   <string name="chat_page_delete_selected_messages_confirm">選択した %1$d 件のメッセージを削除しますか？この操作は元に戻せません。</string>
+  <string name="chat_page_range_select">範囲選択</string>
+  <string name="chat_page_range_select_desc">2 つのメッセージをタップすると、その間のすべてが選択されます</string>
   <string name="chat_page_export_failed">エクスポートに失敗しました: %1$s</string>
   <string name="chat_page_select_all">すべて選択</string>
   <string name="chat_page_deselect_all">すべて選択解除</string>

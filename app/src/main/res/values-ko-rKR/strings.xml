@@ -1806,6 +1806,8 @@ mDNS 주소: .local 호스트네임을 사용하며, IP를 몰라도 같은 네�
   <string name="chat_page_conversation_map">대화 맵</string>
   <string name="chat_page_delete_conversation_confirm">이 대화를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</string>
   <string name="chat_page_delete_selected_messages_confirm">선택한 %1$d개의 메시지를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</string>
+  <string name="chat_page_range_select">연속 선택</string>
+  <string name="chat_page_range_select_desc">두 메시지를 탭하면 그 사이의 모든 메시지가 선택됩니다</string>
   <string name="chat_page_export_failed">내보내기 실패: %1$s</string>
   <string name="chat_page_select_all">전체 선택</string>
   <string name="chat_page_deselect_all">모두 선택 해제</string>

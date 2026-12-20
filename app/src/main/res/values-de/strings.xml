@@ -1807,6 +1807,8 @@
   <string name="chat_page_conversation_map">Konversationskarte</string>
   <string name="chat_page_delete_conversation_confirm">Diese Unterhaltung löschen? Dies kann nicht rückgängig gemacht werden.</string>
   <string name="chat_page_delete_selected_messages_confirm">%1$d ausgewählte Nachrichten löschen? Dies kann nicht rückgängig gemacht werden.</string>
+  <string name="chat_page_range_select">Bereich auswählen</string>
+  <string name="chat_page_range_select_desc">Zwei Nachrichten antippen, um alles dazwischen auszuwählen</string>
   <string name="chat_page_export_failed">Export fehlgeschlagen: %1$s</string>
   <string name="chat_page_select_all">Alle auswählen</string>
   <string name="chat_page_deselect_all">Alle abwählen</string>
