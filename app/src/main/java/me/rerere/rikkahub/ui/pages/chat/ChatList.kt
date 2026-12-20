@@ -135,42 +135,46 @@ fun ChatList(
             ),
     ) {
         // 两页像翻页一样整体平移：聊天页向左滑出，概览页从右侧跟进
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = previewProgress.value
-                    translationX = -p * size.width * layoutDirectionSign
-                    alpha = if (showNormal) 1f - p * 0.4f else 0f
-                },
-        ) {
-            ChatListNormal(
-                innerPadding = innerPadding,
-                conversation = conversation,
-                state = state,
-                scrollAnchor = scrollAnchor,
-                loading = loading,
-                compressing = compressing,
-                processingStatus = processingStatus,
-                settings = settings,
-                hazeState = hazeState,
-                errors = errors,
-                onDismissError = onDismissError,
-                onClearAllErrors = onClearAllErrors,
-                onRegenerate = onRegenerate,
-                onEdit = onEdit,
-                onForkMessage = onForkMessage,
-                onDelete = onDelete,
-                onUpdateMessage = onUpdateMessage,
-                onClickSuggestion = onClickSuggestion,
-                onTranslate = onTranslate,
-                onClearTranslation = onClearTranslation,
-                onToolApproval = onToolApproval,
-                onToolAnswer = onToolAnswer,
-                onToggleFavorite = onToggleFavorite,
-                onConversationSystemPromptChange = onConversationSystemPromptChange,
-                selectionState = selectionState,
-            )
+        // 停稳（p 为 0/1）时不保留整屏 alpha 图层：alpha < 1 每帧都要一张整屏离屏 RenderTarget，
+        // 前后台切换重建 Surface 的时候这类离屏图层最容易把 GPU 拖崩；完全进入概览后聊天页也不再组合。
+        if (showNormal) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = previewProgress.value
+                        translationX = if (p > 0f) -p * size.width * layoutDirectionSign else 0f
+                        alpha = if (p > 0f) 1f - p * 0.4f else 1f
+                    },
+            ) {
+                ChatListNormal(
+                    innerPadding = innerPadding,
+                    conversation = conversation,
+                    state = state,
+                    scrollAnchor = scrollAnchor,
+                    loading = loading,
+                    compressing = compressing,
+                    processingStatus = processingStatus,
+                    settings = settings,
+                    hazeState = hazeState,
+                    errors = errors,
+                    onDismissError = onDismissError,
+                    onClearAllErrors = onClearAllErrors,
+                    onRegenerate = onRegenerate,
+                    onEdit = onEdit,
+                    onForkMessage = onForkMessage,
+                    onDelete = onDelete,
+                    onUpdateMessage = onUpdateMessage,
+                    onClickSuggestion = onClickSuggestion,
+                    onTranslate = onTranslate,
+                    onClearTranslation = onClearTranslation,
+                    onToolApproval = onToolApproval,
+                    onToolAnswer = onToolAnswer,
+                    onToggleFavorite = onToggleFavorite,
+                    onConversationSystemPromptChange = onConversationSystemPromptChange,
+                    selectionState = selectionState,
+                )
+            }
         }
 
         if (showPreview) {
@@ -179,8 +183,8 @@ fun ChatList(
                     .fillMaxSize()
                     .graphicsLayer {
                         val p = previewProgress.value
-                        translationX = (1f - p) * size.width * layoutDirectionSign
-                        alpha = 0.4f + p * 0.6f
+                        translationX = if (p < 1f) (1f - p) * size.width * layoutDirectionSign else 0f
+                        alpha = if (p < 1f) 0.4f + p * 0.6f else 1f
                     },
             ) {
                 ChatListPreview(
@@ -316,6 +320,9 @@ private fun ChatListNormal(
             .associateBy { it.id }
     }
     val lastMessageIndex = conversation.messageNodes.lastIndex
+    // 消息滚到透明标题栏下面时才需要顶部渐隐（和顶栏胶囊背景同一个判断）；
+    // 没滚下去的时候什么都不用渐隐，就不必为整屏列表挂一张离屏图层
+    val scrolledUnderTopBar by remember(state) { derivedStateOf { state.canScrollBackward } }
 
     Box(
         modifier = Modifier
@@ -356,7 +363,10 @@ private fun ChatListNormal(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxSize()
-                    .topFadingEdge(innerPadding.calculateTopPadding() + 24.dp)
+                    .then(
+                        if (scrolledUnderTopBar) Modifier.topFadingEdge(innerPadding.calculateTopPadding() + 24.dp)
+                        else Modifier
+                    )
                     .hazeSource(state = hazeState),
             ) {
             itemsIndexed(

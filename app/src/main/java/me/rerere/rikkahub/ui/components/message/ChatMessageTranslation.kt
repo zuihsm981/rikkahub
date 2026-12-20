@@ -53,6 +53,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.components.ai.TranslationLanguages
 import me.rerere.rikkahub.ui.components.ai.translationLanguageName
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
+import me.rerere.rikkahub.ui.hooks.rememberIsUiResumed
 import java.util.Locale
 
 @Composable
@@ -228,16 +229,23 @@ fun CollapsibleTranslationText(
                             color = MaterialTheme.colorScheme.primary
                         )
 
-                        val infiniteTransition = rememberInfiniteTransition(label = "loading")
-                        val alpha by infiniteTransition.animateFloat(
-                            initialValue = 0.3f,
-                            targetValue = 1f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(1000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "alpha"
-                        )
+                        // 无限动画只在界面前台时跑，后台不再请求帧
+                        val resumed = rememberIsUiResumed()
+                        val alpha = if (resumed) {
+                            val infiniteTransition = rememberInfiniteTransition(label = "loading")
+                            val animated by infiniteTransition.animateFloat(
+                                initialValue = 0.3f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1000, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "alpha"
+                            )
+                            animated
+                        } else {
+                            0.6f
+                        }
 
                         Text(
                             text = stringResource(R.string.translating),

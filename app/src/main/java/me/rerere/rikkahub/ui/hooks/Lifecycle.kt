@@ -3,12 +3,14 @@ package me.rerere.rikkahub.ui.hooks
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 
 /**
  * Remembers the current Lifecycle.State of the application's LifecycleOwner
@@ -48,4 +50,17 @@ fun rememberAppLifecycleState(): State<Lifecycle.State> {
     }
     // 4. 返回存储生命周期状态的 State 对象。
     return lifecycleState
+}
+
+/**
+ * 当前界面是否在前台（至少 RESUMED）。
+ *
+ * 给无限动画做门控用：退到后台后动画不该继续跑——Compose 的无限动画不会随 lifecycle 停，
+ * 后台仍会不停请求 Choreographer 帧、驱动整棵树重绘（Vulkan 设备上还会持续压 GPU，
+ * 回前台时加重首帧负担）。前台判定为 false 时调用方应停下动画 / 不再叠加离屏层。
+ */
+@Composable
+fun rememberIsUiResumed(): Boolean {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 }

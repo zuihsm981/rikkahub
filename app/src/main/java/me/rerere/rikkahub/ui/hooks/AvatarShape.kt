@@ -14,6 +14,10 @@ import kotlin.math.roundToInt
 
 @Composable
 fun rememberAvatarShape(loading: Boolean): Shape {
+    // 不加载时没有必要开无限动画（原来这里无条件开了，静止时也在转）
+    if (!loading) return CircleShape
+    // 界面前台时才跑动画；后台停在一个固定形状上，不再请求帧
+    if (!rememberIsUiResumed()) return MaterialShapes.Cookie6Sided.toShape(0)
     val infiniteTransition = rememberInfiniteTransition()
     val rotateAngle = infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -25,5 +29,5 @@ fun rememberAvatarShape(loading: Boolean): Shape {
             ),
         )
     )
-    return if (loading) MaterialShapes.Cookie6Sided.toShape(rotateAngle.value.roundToInt()) else CircleShape
+    return MaterialShapes.Cookie6Sided.toShape(rotateAngle.value.roundToInt())
 }

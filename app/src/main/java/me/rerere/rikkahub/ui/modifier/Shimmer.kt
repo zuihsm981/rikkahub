@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntSize
+import me.rerere.rikkahub.ui.hooks.rememberIsUiResumed
 
 /**
  * 为 Composable 添加 Shimmer 加载效果的 Modifier.
@@ -43,8 +44,10 @@ fun Modifier.shimmer(
     angle: Float = 20f, // 稍微倾斜的角度
     gradientWidthRatio: Float = 0.5f // 闪光宽度为组件宽度的一半
 ): Modifier = composed { // 使用 composed 以便在 Modifier 内部使用 remember 和 LaunchedEffect 等
-    if (!isLoading) {
-        // 如果不处于加载状态，则不应用任何效果
+    // 无限动画只在界面前台时跑：后台时不加这个效果（省掉 alpha 离屏层 + 无限动画的空转帧）
+    val resumed = rememberIsUiResumed()
+    if (!isLoading || !resumed) {
+        // 如果不处于加载状态（或界面不在前台），则不应用任何效果
         this
     } else {
         // 记住组件的尺寸，以便计算渐变

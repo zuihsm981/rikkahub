@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -209,6 +210,8 @@ internal fun ChatListPreview(
     // 搜索框浮在列表上方固定不动；列表顶部留白放进 contentPadding，内容能滚到搜索框和透明标题栏下面并渐隐
     val searchBarTop = innerPadding.calculateTopPadding() + 8.dp
     val listTop = searchBarTop + PreviewSearchBarHeight + 12.dp
+    // 列表没滚动时顶部没有需要渐隐的内容，就不必给它挂一张整屏离屏图层
+    val scrolledUnderTopBar by remember(listState) { derivedStateOf { listState.canScrollBackward } }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -219,7 +222,10 @@ internal fun ChatListPreview(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .topFadingEdge(listTop)
+                .then(
+                    if (scrolledUnderTopBar) Modifier.topFadingEdge(listTop)
+                    else Modifier
+                )
                 .hazeSource(state = hazeState),
         ) {
             if (loaded && filtered.isEmpty()) {
