@@ -51,10 +51,11 @@ fun MeshGradientBackground(
     // 增加 loops 参数，按需放大目标值和总动画时长
     // 针对各自身上的乘数，传入消除小数所需的最小公倍数圈数
     val transition = if (resumed) rememberInfiniteTransition(label = "aurora") else null
-    val p1 = transition?.auroraPhase(5_500, loops = 20, label = "p1") // 1.15 对应 20 圈 (总长 110秒)
-    val p2 = transition?.auroraPhase(7_000, loops = 1, "p2") // 1.0  对应 1 圈
-    val p3 = transition?.auroraPhase(8_500, loops = 10, "p3") // 0.9  对应 10 圈 (总长 85秒)
-    val p4 = transition?.auroraPhase(6_200, loops = 10, "p4") // 1.1  对应 10 圈 (总长 62秒)
+    // InfiniteTransition.animateFloat 是 @Composable，只能在前台分支里调，所以这里显式判空
+    val p1 = if (transition != null) transition.auroraPhase(5_500, loops = 20, label = "p1") else null // 1.15 对应 20 圈 (总长 110秒)
+    val p2 = if (transition != null) transition.auroraPhase(7_000, loops = 1, label = "p2") else null // 1.0  对应 1 圈
+    val p3 = if (transition != null) transition.auroraPhase(8_500, loops = 10, label = "p3") else null // 0.9  对应 10 圈 (总长 85秒)
+    val p4 = if (transition != null) transition.auroraPhase(6_200, loops = 10, label = "p4") else null // 1.1  对应 10 圈 (总长 62秒)
 
     val dark = LocalDarkMode.current
     val baseGradient = if (dark) {
@@ -104,7 +105,8 @@ fun MeshGradientBackground(
     }
 }
 
-/** 光斑动画的一个相位。 */
+/** 光斑动画的一个相位。InfiniteTransition.animateFloat 本身是 @Composable，这里也要标上。 */
+@Composable
 private fun InfiniteTransition.auroraPhase(durationMillis: Int, loops: Int, label: String) =
     animateFloat(
         initialValue = 0f,
