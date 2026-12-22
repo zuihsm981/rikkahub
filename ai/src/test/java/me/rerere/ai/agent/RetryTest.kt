@@ -53,6 +53,66 @@ class RetryTest {
     }
 
     @Test
+    fun `openrouter admission timeouts are retried with longer delays`() = runTest {
+        val delays = mutableListOf<Duration>()
+        // 植入版把 NETWORK 的重试次数放大到 127，这里用 3 次策略单独验证等待时间的序列
+        val policy = RetryPolicy(
+            maxRetries = 3,
+            initialDelay = RetryPolicy.NETWORK.initialDelay,
+            retryOn = RetryPolicy.NETWORK.retryOn,
+            delayFor = RetryPolicy.NETWORK.delayFor,
+        )
+
+        val error = runCatching {
+            withRetry(policy, onRetry = { delays += it.delay }) { throw admissionTimeout() }
+        }.exceptionOrNull()
+
+        assertTrue(error is HttpException)
+        assertEquals(listOf(5.seconds, 15.seconds, 30.seconds), delays)
+    }
+
+    @Test
+    fun `retry after takes precedence but is capped`() = runTest {
+        val delays = mutableListOf<Duration>()
+        val waits = mutableListOf(12.seconds, 600.seconds)
+
+        withRetry(RetryPolicy.NETWORK, onRetry = { delays += it.delay }) {
+            waits.removeFirstOrNull()?.let { throw admissionTimeout(retryAfter = it) }
+        }
+
+        assertEquals(listOf(12.seconds, 60.seconds), delays)
+    }
+
+    @Test
+    fun `other rate limits are not retried`() = runTest {
+        // 植入版会重试 message 带 tpm/rpm/quota/rate/exhausted 的限流错误，
+        // 所以这里只保留不会被关键词命中的两类（402 in-flight、503 不可用）
+        val limits = listOf(
+            HttpException("in flight", statusCode = 402, limitSource = "openrouter_in_flight_budget"),
+            HttpException("unavailable", statusCode = 503, retryAfter = 1.seconds),
+        )
+        limits.forEach { limit ->
+            var calls = 0
+            val error = runCatching {
+                withRetry(RetryPolicy.NETWORK) {
+                    calls++
+                    throw limit
+                }
+            }.exceptionOrNull()
+
+            assertEquals(limit.message, error?.message)
+            assertEquals(1, calls)
+        }
+    }
+
+    private fun admissionTimeout(retryAfter: Duration? = null) = HttpException(
+        message = "could not verify available credits",
+        statusCode = 429,
+        retryAfter = retryAfter,
+        limitSource = "openrouter_admission_control",
+    )
+
+    @Test
     fun `other errors are thrown without retrying`() = runTest {
         var calls = 0
 
