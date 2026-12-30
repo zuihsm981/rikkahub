@@ -5,13 +5,16 @@ import org.junit.Test
 
 class ChatUtilTest {
     @Test
-    fun `allows agc camera configs as text documents`() {
-        assertTrue(isAllowedFileType("camera-config.agc", "application/octet-stream"))
-        assertTrue(isAllowedFileType("CAMERA-CONFIG.AGC", "application/octet-stream"))
+    fun `documents and text mime types are allowed without reading the file`() {
+        val notRead = { error("should not read the content") }
+
+        assertTrue(isAllowedFileType("application/pdf", notRead))
+        assertTrue(isAllowedFileType("text/x-kotlin", notRead))
     }
 
     @Test
-    fun `allows unknown binary file types (implanted build removes the whitelist)`() {
-        assertTrue(isAllowedFileType("archive.unknown", "application/octet-stream"))
+    fun `binary files are also allowed (implanted build removes the whitelist)`() {
+        // 植入版：白名单移除，任意文件都允许上传
+        assertTrue(isAllowedFileType("application/octet-stream") { false })
     }
 }

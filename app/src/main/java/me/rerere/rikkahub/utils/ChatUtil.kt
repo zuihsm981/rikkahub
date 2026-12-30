@@ -34,31 +34,9 @@ fun Context.copyMessageToClipboard(message: UIMessage) {
     this.writeClipboardText(message.toText())
 }
 
-private val ALLOWED_MIME_TYPES = setOf(
-    "text/plain", "text/html", "text/css", "text/javascript", "text/csv", "text/xml",
-    "application/json", "application/javascript", "application/pdf",
-    "application/msword",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.ms-excel",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.ms-powerpoint",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/epub+zip"
-)
-
-private val ALLOWED_FILE_EXTENSIONS = setOf(
-    "txt", "md", "csv", "json", "js", "jsx", "mjs", "cjs",
-    "html", "css", "vue", "svelte", "xml", "agc",
-    "py", "rb", "lua", "sql", "java", "kt", "ts", "tsx",
-    "dart", "php", "swift", "go",
-    "bat", "cmd", "ps1", "psm1", "sh", "bash", "zsh", "fish",
-    "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
-    "rs", "cs", "markdown", "mdx",
-    "toml", "ini", "env", "gradle", "kts", "properties",
-    "proto", "graphql", "gql", "yml", "yaml"
-)
-
-// 植入版改动：上传白名单移除，任意 MIME / 扩展名都允许上传（原逻辑见 ALLOWED_MIME_TYPES / ALLOWED_FILE_EXTENSIONS）
-fun isAllowedFileType(fileName: String, mime: String): Boolean {
+// 植入版改动：上传白名单移除，任意 MIME / 扩展名都允许上传。
+// 上游已改为按内容嗅探（isAllowedFileType(mime, isText)），这里保留新签名但直接全放行；
+// isText 参数保留是为了兼容上游调用方（ChatAttachmentPicker）。
+fun isAllowedFileType(mime: String, isText: () -> Boolean): Boolean {
     return true
 }
